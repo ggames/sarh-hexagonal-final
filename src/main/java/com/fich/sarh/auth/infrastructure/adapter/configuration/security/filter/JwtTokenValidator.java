@@ -25,19 +25,10 @@ public class JwtTokenValidator extends OncePerRequestFilter {
 
     private final JwtUtils jwtUtils;
 
-    // 🌍 Endpoints públicos (NO JWT)
-    private static final Set<String> PUBLIC_PATHS = Set.of(
-            "/auth/",
-            "/uploads/",
-            "/actuator/",
-            "/swagger-ui",
-            "/v3/api-docs"
-    );
-
-    private static final Set<String> ALLOWED_PATHS = Set.of(
+    private static final Set<String> ALLOWED_WHEN_PASSWORD_CHANGE_REQUIRED = Set.of(
             "/auth/change",
             "/auth/logout",
-            "/auth/refresh"
+            "/auth/csrf"
     );
 
     public JwtTokenValidator(JwtUtils jwtUtils) {
@@ -84,6 +75,21 @@ public class JwtTokenValidator extends OncePerRequestFilter {
             DecodedJWT decodedJWT = jwtUtils.validateToken(token);
             CustomUserDetails userDetails = jwtUtils.buildUserDetails(decodedJWT);
 
+            if (!userDetails.isEnabled()
+                    || !userDetails.isAccountNonLocked()
+                    || !userDetails.isAccountNonExpired()
+                    || !userDetails.isCredentialsNonExpired()) {
+                SecurityContextHolder.clearContext();
+                writeError(response, HttpServletResponse.SC_UNAUTHORIZED, "Cuenta no válida");
+                return;
+            }
+
+            if (userDetails.getMustChangePassword() && !isAllowedWhenPasswordChangeRequired(request)) {
+                SecurityContextHolder.clearContext();
+                writeError(response, HttpServletResponse.SC_FORBIDDEN, "Cambio de contraseña requerido");
+                return;
+            }
+
             UsernamePasswordAuthenticationToken auth =
                     new UsernamePasswordAuthenticationToken(
                             userDetails,
@@ -100,6 +106,19 @@ public class JwtTokenValidator extends OncePerRequestFilter {
         }
 
         filterChain.doFilter(request, response);
+    }
+
+    private boolean isAllowedWhenPasswordChangeRequired(HttpServletRequest request) {
+        String servletPath = request.getServletPath();
+        return ALLOWED_WHEN_PASSWORD_CHANGE_REQUIRED.contains(servletPath)
+                || ALLOWED_WHEN_PASSWORD_CHANGE_REQUIRED.stream().anyMatch(servletPath::endsWith);
+    }
+
+    private void writeError(HttpServletResponse response, int status, String message) throws IOException {
+        response.setStatus(status);
+        response.setContentType("application/json");
+        response.setCharacterEncoding("UTF-8");
+        response.getWriter().write("{\"message\":\"" + message + "\"}");
     }
 }
 /*

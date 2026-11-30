@@ -12,6 +12,7 @@ import com.fich.sarh.position.application.strategy.FullUpdatePositionStrategy;
 import com.fich.sarh.position.application.strategy.OriginatorUpdateStrategy;
 import com.fich.sarh.position.domain.model.Position;
 import com.fich.sarh.position.domain.model.PositionCommand;
+import com.fich.sarh.position.domain.model.PositionPointDeduction;
 import com.fich.sarh.position.domain.ports.outbound.PositionSpiPort;
 import com.fich.sarh.position.domain.service.PositionDomainService;
 import com.fich.sarh.relationshipofposition.domain.ports.inbound.RelationshipPositionApiPort;
@@ -117,13 +118,13 @@ class PositionPointsBagRulesTest {
     }
 
     @Test
-    @DisplayName("11. Con excedente, el único origen se vacía en 0 (el remanente no deja saldo negativo)")
-    void calculatePositionExcedenteVaciaElOrigenEnCero() {
+    @DisplayName("11. Con excedente, el único origen suprimido recibe el porcentaje negativo")
+    void calculatePositionExcedenteAsignaNegativoAlOrigen() {
         Position unico = origen(1L, 100L, 100L, StatusOfPositions.ACTIVO);
 
         domainService.calculatePosition(List.of(unico), 150L);
 
-        assertThat(unico.getPointsAvailable()).isZero();
+        assertThat(unico.getPointsAvailable()).isEqualTo(-50L);
     }
 
     @Test
@@ -221,5 +222,84 @@ class PositionPointsBagRulesTest {
         assertThat(supresion.getValue().getPositionStatus()).isEqualTo(StatusOfPositions.SUPRIMIDO);
         assertThat(supresion.getValue().getResolutionSuppression()).isSameAs(resolucion);
         assertThat(supresion.getValue().getPointsAvailable()).isZero();
+    }
+
+    @Test
+    @DisplayName("17. El cálculo expone el faltante y nunca deja negativo en el origen")
+    void calculoConRemanenteDeCargoSuprimidoExponeElFaltante() {
+        Position origenSuprimido = origen(11L, 170L, 11L, StatusOfPositions.SUPRIMIDO);
+
+        PositionPointDeduction resultado = domainService
+                .calculatePositionDeduction(List.of(origenSuprimido), 100L);
+
+        assertThat(origenSuprimido.getPointsAvailable()).isEqualTo(-48L);
+        assertThat(resultado.shortfallPoints()).isEqualTo(82L);
+        assertThat(resultado.shortfallPercentage()).isEqualTo(-48L);
+    }
+
+    @Test
+    @DisplayName("18. Con déficit, el negativo queda en el origen suprimido y el cargo nuevo conserva el 100%")
+    void crearCargoConDeficitDejaElNegativoEnElOrigen() {
+        Position origenUnico = origen(10L, 100L, 40L, StatusOfPositions.ACTIVO);
+
+        when(pointApiPort.findPointById(1L))
+                .thenReturn(java.util.Optional.of(Point.builder().id(1L).amountPoint(100L).build()));
+        when(transformationApiPort.findTransformationById(2L))
+                .thenReturn(Transformation.builder().id(2L).build());
+        when(organizationalUnitApiPort.findOrganizationalunitById(3L))
+                .thenReturn(java.util.Optional.of(new OrganizationalUnit()));
+        when(positionSpiPort.findAllByIdIn(anyList())).thenReturn(List.of(origenUnico));
+        when(positionSpiPort.savePosition(org.mockito.ArgumentMatchers.any()))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        PositionCommand comando = PositionCommand.builder()
+                .point(1L)
+                .organizational(3L)
+                .positionStatus(StatusOfPositions.ACTIVO)
+                .originPositionIds(List.of(10L))
+                .resolutionTransformation(2L)
+                .build();
+
+        Position creada = useCase.addPosition(comando);
+
+        assertThat(creada.getPointsAvailable()).isEqualTo(100L);
+        assertThat(origenUnico.getPointsAvailable()).isEqualTo(-60L);
+        assertThat(origenUnico.getPositionStatus()).isEqualTo(StatusOfPositions.SUPRIMIDO);
+    }
+
+    @Test
+    @DisplayName("19. Con varios orígenes insuficientes, los previos quedan en cero y el negativo va al último")
+    void crearCargoConVariosOrigenesInsuficientesLosAgotaYDejaElFaltanteEnElNuevo() {
+        Position origenUno = origen(10L, 100L, 30L, StatusOfPositions.ACTIVO);
+        Position origenDos = origen(11L, 100L, 20L, StatusOfPositions.ACTIVO);
+
+        when(pointApiPort.findPointById(1L))
+                .thenReturn(java.util.Optional.of(Point.builder().id(1L).amountPoint(100L).build()));
+        when(transformationApiPort.findTransformationById(2L))
+                .thenReturn(Transformation.builder().id(2L).build());
+        when(organizationalUnitApiPort.findOrganizationalunitById(3L))
+                .thenReturn(java.util.Optional.of(new OrganizationalUnit()));
+        when(positionSpiPort.findAllByIdIn(anyList())).thenReturn(List.of(origenUno, origenDos));
+        when(positionSpiPort.savePosition(org.mockito.ArgumentMatchers.any()))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        PositionCommand comando = PositionCommand.builder()
+                .point(1L)
+                .organizational(3L)
+                .positionStatus(StatusOfPositions.ACTIVO)
+                .originPositionIds(List.of(10L, 11L))
+                .resolutionTransformation(2L)
+                .build();
+
+        Position creada = useCase.addPosition(comando);
+
+        assertThat(creada.getPointsAvailable()).isEqualTo(100L);
+
+        ArgumentCaptor<Position> origenesActualizados = ArgumentCaptor.forClass(Position.class);
+        org.mockito.Mockito.verify(availableStrategy, org.mockito.Mockito.times(2))
+                .update(org.mockito.ArgumentMatchers.anyLong(), origenesActualizados.capture());
+        assertThat(origenesActualizados.getAllValues())
+                .extracting(Position::getPointsAvailable)
+                .containsExactly(0L, -50L);
     }
 }

@@ -16,6 +16,7 @@ import com.fich.sarh.position.application.strategy.OriginatorUpdateStrategy;
 import com.fich.sarh.position.domain.model.Position;
 import com.fich.sarh.position.domain.model.PositionCommand;
 import com.fich.sarh.position.domain.model.PositionDto;
+import com.fich.sarh.position.domain.model.PositionPointDeduction;
 import com.fich.sarh.position.domain.ports.inbound.PositionApiPort;
 import com.fich.sarh.position.domain.ports.outbound.PositionSpiPort;
 import com.fich.sarh.position.domain.service.PositionDomainService;
@@ -195,34 +196,23 @@ class PositionApiPortUseCases implements PositionApiPort {
                 .creationResolution(transformation)
                 .build();
 
-
-        if(!originPositions.isEmpty()){
-            newPosition.setParents(originPositions);
-        }
-
-
-        // relaciones (dominio)
-
-
-        Position savedPosition = positionSpiPort.savePosition(newPosition);
-        // relationService.processRelationship(savedPosition, originPositions);
-
         if (!originPositions.isEmpty()) {
-            List<Position> calculated = positionService
-                    .calculatePosition(originPositions, pointFound.getAmountPoint());
-            for (Position origin : calculated) {
+            PositionPointDeduction deduction = positionService
+                    .calculatePositionDeduction(originPositions, pointFound.getAmountPoint());
+
+            for (Position origin : deduction.originPositions()) {
                 if (origin.getPositionStatus() != StatusOfPositions.SUPRIMIDO) {
                     origin.setPositionStatus(StatusOfPositions.SUPRIMIDO);
                     origin.setResolutionSuppression(transformation);
                 }
-                // relacion hijo -> padre
-
-                 availableStrategy.update(origin.getId(), origin);
-
+                availableStrategy.update(origin.getId(), origin);
             }
+
+            // relacion hijo -> padre
+            newPosition.setParents(deduction.originPositions());
         }
 
-        return savedPosition;
+        return positionSpiPort.savePosition(newPosition);
     }
 
     @Override

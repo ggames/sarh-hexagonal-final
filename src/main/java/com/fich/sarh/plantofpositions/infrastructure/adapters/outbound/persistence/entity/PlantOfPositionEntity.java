@@ -12,6 +12,7 @@ import jakarta.persistence.*;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -57,6 +58,18 @@ public class PlantOfPositionEntity {
     @Enumerated(EnumType.ORDINAL)
     @Column(name = "estado_vigente_id")
     PlantStatus currentStatusID;
+
+    @Column(name = "fecha_desde")
+    LocalDate dateFrom;
+
+    @Column(name = "fecha_hasta")
+    LocalDate dateTo;
+
+    @Column(name = "fecha_licencia_transitoria")
+    LocalDate licenseDate;
+
+    @Column(name = "fecha_suspension")
+    LocalDate suspensionDate;
 
     @OneToMany(mappedBy = "plant", cascade = CascadeType.ALL)
     @JsonIgnore

@@ -104,12 +104,23 @@ class SecurityIntegrationTest {
     }
 
     private String tokenWithRole(String username, String role) {
+        return tokenWithState(username, role, true, true, true, true, false);
+    }
+
+    private String tokenWithState(
+            String username,
+            String role,
+            boolean enabled,
+            boolean accountNonLocked,
+            boolean accountNonExpired,
+            boolean credentialsNonExpired,
+            boolean mustChangePassword) {
         CustomUserDetails user = new CustomUserDetails(
                 1L, username, null,
                 AuthorityUtils.createAuthorityList(role),
-                true, true, true, true, false);
+                enabled, accountNonLocked, accountNonExpired, credentialsNonExpired, mustChangePassword);
         var authentication = new UsernamePasswordAuthenticationToken(user, null, user.getAuthorities());
-        return jwtUtils.createToken(authentication, false);
+        return jwtUtils.createToken(authentication, mustChangePassword);
     }
 
     @Test
@@ -141,5 +152,25 @@ class SecurityIntegrationTest {
         mockMvc.perform(delete("/user/1")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void tokenWithPendingPasswordChangeCannotAccessOtherEndpoints() throws Exception {
+        String token = tokenWithState(
+                "pendingUser", "ROLE_USER", true, true, true, true, true);
+
+        mockMvc.perform(get("/user/all")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void tokenWithDisabledAccountIsRejected() throws Exception {
+        String token = tokenWithState(
+                "disabledUser", "ROLE_USER", false, true, true, true, false);
+
+        mockMvc.perform(get("/user/all")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isUnauthorized());
     }
 }

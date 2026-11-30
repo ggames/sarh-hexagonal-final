@@ -19,7 +19,8 @@ import java.util.List;
 public class ExcelPlantReportService implements PlantExportReportPort, IExcelPlantReport {
 
     private static final String[] HEADERS =
-            {"ID", "Apellido", "Nombre", "Materia", "Cargo", "Puntos", "Estado Planta"};
+            {"ID", "Apellido", "Nombre", "Materia", "Cargo", "Puntos", "Estado Planta",
+                    "Carácter", "Última Fecha Movimiento", "Último Motivo Movimiento"};
 
     @Override
     public ByteArrayInputStream createExcel(List<PlantProjectionDTO> plants) {
@@ -55,12 +56,18 @@ public class ExcelPlantReportService implements PlantExportReportPort, IExcelPla
             for (PlantProjectionDTO plant : plants) {
                 Row row = sheet.createRow(rowIdx++);
                 row.createCell(0).setCellValue(plant.getId());
-                row.createCell(1).setCellValue(plant.getFirstname());
-                row.createCell(2).setCellValue(plant.getLastname());
+                row.createCell(1).setCellValue(plant.getLastname());
+                row.createCell(2).setCellValue(plant.getFirstname());
                 row.createCell(3).setCellValue(plant.getNameSubUnit());
                 row.createCell(4).setCellValue(plant.getNamePosition());
-                row.createCell(5).setCellValue(plant.getPointsAvailable() + "%");
-                row.createCell(6).setCellValue(plant.getCurrentStatusID());
+                row.createCell(5).setCellValue(plant.getPointsAvailable() == null
+                        ? "" : plant.getPointsAvailable() + "%");
+                row.createCell(6).setCellValue(plant.getStatusName());
+                row.createCell(7).setCellValue(plant.getCharacterplantID());
+                row.createCell(8).setCellValue(plant.getLastMovementDate() == null
+                        ? "" : plant.getLastMovementDate().toString());
+                row.createCell(9).setCellValue(plant.getLastMovementReason() == null
+                        ? "" : plant.getLastMovementReason());
             }
 
             workbook.write(out);

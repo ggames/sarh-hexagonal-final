@@ -33,5 +33,9 @@ public class PlantOfPositionRequest {
 
     LocalDate dateTo;
 
+    LocalDate licenseDate;
+
+    LocalDate suspensionDate;
+
     String reasonForMovement;
 }

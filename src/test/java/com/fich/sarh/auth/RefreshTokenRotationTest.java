@@ -113,6 +113,28 @@ class RefreshTokenRotationTest {
     }
 
     @Test
+    @DisplayName("Renovar con la cuenta deshabilitada revoca la familia")
+    void renovarConCuentaDeshabilitadaRevocaLaFamilia() {
+        CustomUserDetails disabled = new CustomUserDetails(
+                1L, "admin", null,
+                List.of(new SimpleGrantedAuthority("ROLE_ADMIN")),
+                false, true, true, true, false);
+
+        when(tokenProvider.validateRefreshToken("old-token")).thenReturn(claims("jti-old", "admin", now.plusSeconds(600)));
+        when(refreshTokenPort.findByJtiForUpdate("jti-old"))
+                .thenReturn(Optional.of(storedToken()));
+        when(userDetailService.loadUserByUsername("admin")).thenReturn(disabled);
+
+        assertThatThrownBy(() -> useCase.refreshToken("old-token"))
+                .isInstanceOf(BadCredentialsException.class)
+                .hasMessageContaining("Cuenta no válida");
+
+        verify(refreshTokenPort).revokeFamily(eq("family-1"), any(Instant.class));
+        verify(tokenProvider, never()).createAccessToken(any(), anyBoolean());
+        verify(tokenProvider, never()).createRefreshToken(any());
+    }
+
+    @Test
     @DisplayName("Reutilizar un jti consumido revoca toda la familia")
     void reutilizarJtiConsumidoRevocaLaFamilia() {
         RefreshToken consumido = storedToken().toBuilder()

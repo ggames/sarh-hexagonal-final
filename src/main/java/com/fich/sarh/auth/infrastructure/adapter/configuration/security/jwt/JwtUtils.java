@@ -51,12 +51,21 @@ public class JwtUtils {
                 usermame,
                 null,
                 authorities,
-                true,
-                true,
-                true,
-                true,
-                false
+                booleanClaim(jwt, "enabled", true),
+                booleanClaim(jwt, "accountNonLocked", true),
+                booleanClaim(jwt, "accountNonExpired", true),
+                booleanClaim(jwt, "credentialsNonExpired", true),
+                booleanClaim(jwt, "mustChangePassword", false)
         );
+    }
+
+    private boolean booleanClaim(DecodedJWT jwt, String name, boolean defaultValue) {
+        Claim claim = jwt.getClaim(name);
+        if (claim == null || claim.isNull()) {
+            return defaultValue;
+        }
+        Boolean value = claim.asBoolean();
+        return value == null ? defaultValue : value;
     }
 
     private Algorithm getAlgoritm(){
@@ -85,6 +94,10 @@ public class JwtUtils {
 
                 .withClaim("type", "access")
                 .withClaim("mustChangePassword", mustChangePassword)
+                .withClaim("enabled", user.isEnabled())
+                .withClaim("accountNonLocked", user.isAccountNonLocked())
+                .withClaim("accountNonExpired", user.isAccountNonExpired())
+                .withClaim("credentialsNonExpired", user.isCredentialsNonExpired())
                 .withIssuedAt(now)
                 .withExpiresAt(expiresAt)
                 .withJWTId(UUID.randomUUID().toString())

@@ -2,6 +2,7 @@ package com.fich.sarh.auth.infrastructure.adapter.output.persistence.adapter;
 import com.fich.sarh.auth.domain.model.RoleEnum;
 
 
+import com.fich.sarh.auth.application.ports.output.persistence.RefreshTokenSpiPort;
 import com.fich.sarh.auth.application.ports.output.persistence.UserResetPasswordSpiPort;
 import com.fich.sarh.auth.application.ports.output.persistence.UserSendEmailResetPasswordSpiPort;
 import com.fich.sarh.auth.infrastructure.adapter.configuration.security.CustomUserDetails;
@@ -19,6 +20,7 @@ import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -37,6 +39,7 @@ public class UserDetailPersistenceAdapter implements UserDetailsService, UserRes
     private final PasswordEncoder passwordEncoder;
     private final RoleRepository roleRepository;
     private final UserSendEmailResetPasswordSpiPort emailService;
+    private final RefreshTokenSpiPort refreshTokenPort;
 
 
 
@@ -77,6 +80,7 @@ public class UserDetailPersistenceAdapter implements UserDetailsService, UserRes
             user.setMustChangePassword(false);
 
             userRepository.save(user);
+            refreshTokenPort.revokeAllByUserId(userId, Instant.now());
 
             return true;
 
@@ -94,6 +98,7 @@ public class UserDetailPersistenceAdapter implements UserDetailsService, UserRes
             userRepository.save(user);
 
             emailService.sendEmailResetPassword(tempPassword, user.getEmail());
+            refreshTokenPort.revokeAllByUserId(userId, Instant.now());
 
             return tempPassword;
 

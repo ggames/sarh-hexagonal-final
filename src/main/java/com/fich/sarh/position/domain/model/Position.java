@@ -20,6 +20,7 @@ import java.util.List;
 public class Position {
 
     Long id;
+    Long version;
     Point point;
     OrganizationalUnit organizationalUnit;
     StatusOfPositions positionStatus;

@@ -10,6 +10,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -38,8 +39,9 @@ public interface PlantOfPositionRepository extends
            "LEFT JOIN pl.position ps WHERE ag.id = ?1 AND ps.id = ?2 AND pl.currentStatusID = 3")
     List<PlantOfPositionEntity> findPlantPositionByAgentAndPositionWithStatus(Long agentId, Long positionId);
 
-   @Query(value = """
+           @Query(value = """
            SELECT pl.id AS id,
+                  ps.id AS positionId,
                   pl.currentStatusID AS currentStatusID,
                   pl.characterplantID AS characterplantID,
                   su.nameSubUnit AS nameSubUnit, 
@@ -54,15 +56,54 @@ public interface PlantOfPositionRepository extends
            """)
    List<PlantOfPositionDto> findAllPlantOfPosition();
 
-   @Query( value = """ 
-           SELECT CASE WHEN COUNT(pl) > 0 THEN true ELSE false END  
-           FROM PlantOfPositionEntity pl 
-           WHERE pl.agent.id = :agentId AND pl.position.id = :positionId 
-          """)
-   boolean existsByAgentAndPosition( @Param("agentId") Long agentId,
-                                     @Param("positionId") Long positionId);
+    @Query(value = """
+            SELECT CASE WHEN COUNT(pl) > 0 THEN true ELSE false END
+            FROM PlantOfPositionEntity pl
+            WHERE pl.agent.id = :agentId AND pl.position.id = :positionId
+            AND pl.currentStatusID = :status
+            AND (:excludedId IS NULL OR pl.id <> :excludedId)
+            """)
+    boolean existsActiveDesignation(
+            @Param("agentId") Long agentId,
+            @Param("positionId") Long positionId,
+            @Param("status") PlantStatus status,
+            @Param("excludedId") Long excludedId);
 
-   boolean existsByAgent_Id(Long agentId);
+    @Query(value = """
+            SELECT CASE WHEN COUNT(pl) > 0 THEN true ELSE false END
+            FROM PlantOfPositionEntity pl
+            WHERE pl.position.id = :positionId
+            AND pl.currentStatusID IN :statuses
+            AND (:excludedId IS NULL OR pl.id <> :excludedId)
+            """)
+    boolean existsBlockingDesignation(
+            @Param("positionId") Long positionId,
+            @Param("statuses") Collection<PlantStatus> statuses,
+            @Param("excludedId") Long excludedId);
+
+    @Query(value = """
+            SELECT CASE WHEN COUNT(pl) > 0 THEN true ELSE false END
+            FROM PlantOfPositionEntity pl
+            WHERE pl.position.id = :positionId
+            AND pl.currentStatusID = :status
+            AND (:excludedId IS NULL OR pl.id <> :excludedId)
+            """)
+    boolean existsPlantByPositionAndStatus(
+            @Param("positionId") Long positionId,
+            @Param("status") PlantStatus status,
+            @Param("excludedId") Long excludedId);
+
+    @Query("""
+            SELECT pl FROM PlantOfPositionEntity pl
+            WHERE pl.position.id = :positionId
+            AND pl.currentStatusID = :status
+            """)
+    List<PlantOfPositionEntity> findPlantsByPositionAndStatus(
+            @Param("positionId") Long positionId,
+            @Param("status") PlantStatus status);
+
+
+    boolean existsByAgent_Id(Long agentId);
 
    boolean existsByPosition_Id(Long positionId);
 

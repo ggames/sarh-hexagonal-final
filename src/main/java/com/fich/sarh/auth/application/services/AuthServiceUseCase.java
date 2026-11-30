@@ -113,6 +113,14 @@ public class AuthServiceUseCase implements AuthApiPort {
         String username = decoded.username();
         UserDetails userDetails = userDetailService.loadUserByUsername(username);
 
+        if (!userDetails.isEnabled()
+                || !userDetails.isAccountNonLocked()
+                || !userDetails.isAccountNonExpired()
+                || !userDetails.isCredentialsNonExpired()) {
+            refreshTokenPort.revokeFamily(stored.getFamilyId(), now);
+            throw new BadCredentialsException("Cuenta no válida");
+        }
+
         boolean mustChangePassword = userDetails instanceof AuthenticatedUser authenticatedUser
                 && authenticatedUser.getMustChangePassword();
 

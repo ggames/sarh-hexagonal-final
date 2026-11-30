@@ -7,7 +7,6 @@ import jakarta.validation.Valid;
 import com.fich.sarh.plantofpositions.domain.model.*;
 import com.fich.sarh.plantofpositions.domain.ports.inbound.PlantPositionApiPort;
 import com.fich.sarh.plantofpositions.infrastructure.adapters.inbound.rest.mapper.PlantOfPositionRestMapper;
-import com.fich.sarh.plantofpositions.infrastructure.adapters.inbound.rest.model.request.PlantOfPositionRequest;
 import com.fich.sarh.plantofpositions.infrastructure.adapters.inbound.rest.model.response.PlantOfPositionResponse;
 
 import lombok.RequiredArgsConstructor;
@@ -117,9 +116,8 @@ public class PlantPositionController {
     }
     @PutMapping("update/{id}")
     @PreAuthorize("hasAnyRole('ADMIN','USER')")
-    public ResponseEntity<PlantOfPositionResponse> update(@PathVariable Long id, @Valid @RequestBody PlantOfPositionRequest request) {
-        PlantOfPosition domainModel = restMapper.toPlantOfPosition(request);
-        PlantOfPosition updated = plantApiPort.updatePlantOfPosition(id, domainModel);
+    public ResponseEntity<PlantOfPositionResponse> update(@PathVariable Long id, @Valid @RequestBody PlantOfPositionCommand request) {
+        PlantOfPosition updated = plantApiPort.updatePlantOfPosition(id, request);
         return new ResponseEntity<>(restMapper.toPlantOfPositionResponse(updated), HttpStatus.OK);
     }
 

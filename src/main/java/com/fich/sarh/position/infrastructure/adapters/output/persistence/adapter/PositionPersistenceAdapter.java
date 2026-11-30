@@ -14,8 +14,9 @@ import com.fich.sarh.transformation.infrastructure.adapters.outbound.persistence
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
 
-import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 @PersistenceAdapter
@@ -90,10 +91,7 @@ public class PositionPersistenceAdapter implements PositionSpiPort {
     public Position savePosition(Position position) {
 
         var entity = positionMapper.toEntity(position);
-
-        if(entity.getParentRelations() == null) {
-            entity.setParentRelations(new ArrayList<>());
-        }
+        replaceParentsWithManagedEntities(entity, position.getParents());
 
         var saved = positionRepository.save(entity);
         return  positionMapper.toDto(saved);
@@ -117,15 +115,8 @@ public class PositionPersistenceAdapter implements PositionSpiPort {
         //   RELACIONES
         // =============================================================
 
-        entity.clearParents();
         if(position.getParents() != null){
-            for (Position parent: position.getParents()){
-                var parentEntity = positionRepository.findById(parent.getId())
-                        .orElseThrow(() -> new ResourceNotFoundException("Cargo padre no encontrado"));
-
-                entity.addParent(parentEntity);
-            }
-
+            replaceParentsWithManagedEntities(entity, position.getParents());
         }
 
         var saved = positionRepository.save(entity);
@@ -154,5 +145,36 @@ public class PositionPersistenceAdapter implements PositionSpiPort {
     @Override
     public boolean existsByTransformationId(Long transformationId) {
         return positionRepository.existsByCreationResolution_IdOrResolutionSuppression_Id(transformationId, transformationId);
+    }
+
+    private void replaceParentsWithManagedEntities(PositionEntity entity, List<Position> parents) {
+        entity.clearParents();
+
+        if (parents == null || parents.isEmpty()) {
+            return;
+        }
+
+        List<Long> parentIds = parents.stream()
+                .map(parent -> {
+                    if (parent == null || parent.getId() == null) {
+                        throw new ResourceNotFoundException("Cargo padre no encontrado");
+                    }
+                    return parent.getId();
+                })
+                .distinct()
+                .toList();
+
+        Map<Long, PositionEntity> managedParents = new HashMap<>();
+        for (PositionEntity parent : positionRepository.findAllById(parentIds)) {
+            managedParents.put(parent.getId(), parent);
+        }
+
+        for (Long parentId : parentIds) {
+            PositionEntity parent = managedParents.get(parentId);
+            if (parent == null) {
+                throw new ResourceNotFoundException("Cargo padre no encontrado: " + parentId);
+            }
+            entity.addParent(parent);
+        }
     }
 }

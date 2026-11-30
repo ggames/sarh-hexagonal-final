@@ -9,6 +9,8 @@ import com.fich.sarh.position.domain.model.Position;
 
 import org.springframework.stereotype.Component;
 
+import java.time.LocalDate;
+
 @Component
 public class PlantPositionFactory {
 
@@ -24,7 +26,26 @@ public class PlantPositionFactory {
                    .position(position)
                    .organizationalSubUnit(subUnit)
                    .currentStatusID(status)
-                   .characterplantID(characterPlant)
-                   .build();
+                    .characterplantID(characterPlant)
+                    .build();
+    }
+
+    public PlantOfPosition build(
+            Agent agent,
+            Position position,
+            OrganizationalSubUnit subUnit,
+            PlantStatus status,
+            CharacterPlant characterPlant,
+            LocalDate dateFrom,
+            LocalDate dateTo,
+            LocalDate licenseDate,
+            LocalDate suspensionDate
+    ){
+        PlantOfPosition plant = build(agent, position, subUnit, status, characterPlant);
+        plant.setDateFrom(dateFrom);
+        plant.setDateTo(dateTo);
+        plant.setLicenseDate(licenseDate);
+        plant.setSuspensionDate(suspensionDate);
+        return plant;
     }
 }

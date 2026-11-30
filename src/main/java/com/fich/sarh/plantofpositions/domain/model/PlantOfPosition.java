@@ -8,6 +8,8 @@ import com.fich.sarh.position.domain.model.Position;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 
+import java.time.LocalDate;
+
 @Builder
 @Getter
 @Setter
@@ -19,6 +21,8 @@ public class PlantOfPosition {
 
     Long id;
 
+    Long version;
+
     Position position;
 
     Agent agent;
@@ -28,4 +32,12 @@ public class PlantOfPosition {
     CharacterPlant characterplantID;
 
     PlantStatus currentStatusID;
+
+    LocalDate dateFrom;
+
+    LocalDate dateTo;
+
+    LocalDate licenseDate;
+
+    LocalDate suspensionDate;
 }

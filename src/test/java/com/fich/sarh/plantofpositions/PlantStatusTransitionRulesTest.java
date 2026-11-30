@@ -8,6 +8,7 @@ import com.fich.sarh.movement.domain.ports.inbound.MovementApiPort;
 import com.fich.sarh.movement.domain.ports.outbound.MovementSpiPort;
 import com.fich.sarh.organizationalsubunit.domain.model.OrganizationalSubUnit;
 import com.fich.sarh.organizationalsubunit.domain.ports.outbound.OrganizationalSubunitSpiPort;
+import com.fich.sarh.planthistory.domain.model.PlantHistory;
 import com.fich.sarh.planthistory.domain.ports.inbound.PlantHistoryApiPort;
 import com.fich.sarh.planthistory.domain.ports.outbound.PlantHistorySpiPort;
 import com.fich.sarh.plantofpositions.application.factory.PlantPositionFactory;
@@ -15,6 +16,7 @@ import com.fich.sarh.plantofpositions.application.handlers.MovementHandler;
 import com.fich.sarh.plantofpositions.application.handlers.PlantHistoryHandler;
 import com.fich.sarh.plantofpositions.application.usecases.PlantPositionUseCases;
 import com.fich.sarh.plantofpositions.domain.model.PlantOfPosition;
+import com.fich.sarh.plantofpositions.domain.model.PlantOfPositionCommand;
 import com.fich.sarh.plantofpositions.domain.ports.outbound.PlantPositionSpiPort;
 import com.fich.sarh.plantofpositions.domain.service.PlantPositionService;
 import com.fich.sarh.position.domain.ports.outbound.PositionSpiPort;
@@ -27,11 +29,14 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.time.LocalDate;
+import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -109,6 +114,12 @@ class PlantStatusTransitionRulesTest {
                 .organizationalSubUnit(OrganizationalSubUnit.builder().id(3L).build())
                 .characterplantID(CharacterPlant.ORDINARIO)
                 .currentStatusID(nuevoEstado)
+                .dateFrom(LocalDate.of(2026, 1, 1))
+                .dateTo(nuevoEstado == PlantStatus.FINALIZADO ? LocalDate.of(2026, 6, 1) : null)
+                .licenseDate(nuevoEstado == PlantStatus.LICENCIA_TRANSITORIA
+                        ? LocalDate.of(2026, 6, 1) : null)
+                .suspensionDate(nuevoEstado == PlantStatus.SUSPENDIDO
+                        ? LocalDate.of(2026, 6, 1) : null)
                 .build();
     }
 
@@ -119,13 +130,15 @@ class PlantStatusTransitionRulesTest {
     }
 
     @Test
-    @DisplayName("17. La transición ACTIVO -> LICENCIA_TRANSITORIA se acepta y persiste")
+    @DisplayName("17. La transición ACTIVO -> LICENCIA_TRANSITORIA se acepta y persiste la fecha")
     void transicionActivoALicenciaTransitoriaSeAcepta() {
         dadoPlantaExistente();
 
-        PlantOfPosition actualizada = useCase.updatePlantOfPosition(PLANTA_ID, comando(PlantStatus.LICENCIA_TRANSITORIA));
+        PlantOfPosition actualizada = useCase.updatePlantOfPosition(
+                PLANTA_ID, comando(PlantStatus.LICENCIA_TRANSITORIA));
 
         assertThat(actualizada.getCurrentStatusID()).isEqualTo(PlantStatus.LICENCIA_TRANSITORIA);
+        assertThat(actualizada.getLicenseDate()).isEqualTo(LocalDate.of(2026, 6, 1));
         verify(plantSpiPort).savePlantOfPosition(actualizada);
     }
 
@@ -176,7 +189,7 @@ class PlantStatusTransitionRulesTest {
                 .agent(otroAgente)
                 .organizationalSubUnit(otraMateria)
                 .characterplantID(CharacterPlant.INTERINO)
-                .currentStatusID(PlantStatus.LICENCIA_TRANSITORIA)
+                .currentStatusID(PlantStatus.OCUPADO_TRANSITORIAMENTE)
                 .build();
 
         PlantOfPosition actualizada = useCase.updatePlantOfPosition(PLANTA_ID, comando);
@@ -185,7 +198,7 @@ class PlantStatusTransitionRulesTest {
         assertThat(actualizada.getAgent()).isSameAs(otroAgente);
         assertThat(actualizada.getOrganizationalSubUnit()).isSameAs(otraMateria);
         assertThat(actualizada.getCharacterplantID()).isEqualTo(CharacterPlant.INTERINO);
-        assertThat(actualizada.getCurrentStatusID()).isEqualTo(PlantStatus.LICENCIA_TRANSITORIA);
+        assertThat(actualizada.getCurrentStatusID()).isEqualTo(PlantStatus.OCUPADO_TRANSITORIAMENTE);
     }
 
     @Test
@@ -217,5 +230,86 @@ class PlantStatusTransitionRulesTest {
 
         assertThatThrownBy(() -> useCase.updatePlantOfPosition(PLANTA_ID, comando(PlantStatus.OCUPADO_TRANSITORIAMENTE)))
                 .isInstanceOf(com.fich.sarh.common.exceptions.BusinessRuleViolationException.class);
+    }
+
+    @Test
+    @DisplayName("25. El update desde comando REST resuelve cargo, agente y subunidad por ID")
+    void actualizaDesdeComandoRest() {
+        dadoPlantaExistente();
+        Position cargo = Position.builder().id(10L).build();
+        Agent agente = Agent.builder().id(1L).build();
+        OrganizationalSubUnit materia = OrganizationalSubUnit.builder().id(3L).build();
+        when(positionSpiPort.findPositionById(10L)).thenReturn(Optional.of(cargo));
+        when(agentSpiPort.findAgentById(1L)).thenReturn(Optional.of(agente));
+        when(subunitSpiPort.findOrganizationalSubunitById(3L)).thenReturn(Optional.of(materia));
+
+        PlantOfPositionCommand request = new PlantOfPositionCommand();
+        request.setPositionId(10L);
+        request.setAgentId(1L);
+        request.setOrganizationalSubUnit(3L);
+        request.setCharacterplantID(CharacterPlant.INTERINO);
+        request.setCurrentStatusID(PlantStatus.OCUPADO_TRANSITORIAMENTE);
+
+        PlantOfPosition actualizada = useCase.updatePlantOfPosition(PLANTA_ID, request);
+
+        assertThat(actualizada.getPosition()).isSameAs(cargo);
+        assertThat(actualizada.getAgent()).isSameAs(agente);
+        assertThat(actualizada.getOrganizationalSubUnit()).isSameAs(materia);
+        assertThat(actualizada.getCharacterplantID()).isEqualTo(CharacterPlant.INTERINO);
+        assertThat(actualizada.getCurrentStatusID()).isEqualTo(PlantStatus.OCUPADO_TRANSITORIAMENTE);
+    }
+
+    @Test
+    @DisplayName("26. El update REST cierra el historial abierto con la fecha de cese indicada")
+    void actualizacionRestCierraHistorial() {
+        dadoPlantaExistente();
+        when(positionSpiPort.findPositionById(10L)).thenReturn(Optional.of(Position.builder().id(10L).build()));
+        when(agentSpiPort.findAgentById(1L)).thenReturn(Optional.of(Agent.builder().id(1L).build()));
+        when(subunitSpiPort.findOrganizationalSubunitById(3L)).thenReturn(Optional.of(OrganizationalSubUnit.builder().id(3L).build()));
+        when(plantHistoryApiPort.findTopByPlantIdOrderHistoryIdDesc(PLANTA_ID)).thenReturn(
+                PlantHistory.builder().id(90L).dateFrom(LocalDate.of(2026, 1, 1)).build());
+
+        PlantOfPositionCommand request = new PlantOfPositionCommand();
+        request.setPositionId(10L);
+        request.setAgentId(1L);
+        request.setOrganizationalSubUnit(3L);
+        request.setCharacterplantID(CharacterPlant.ORDINARIO);
+        request.setCurrentStatusID(PlantStatus.FINALIZADO);
+        request.setDateFrom(LocalDate.of(2026, 1, 1));
+        request.setDateTo(LocalDate.of(2026, 6, 1));
+
+        useCase.updatePlantOfPosition(PLANTA_ID, request);
+
+        verify(plantHistoryApiPort).updatePlantHistory(eq(90L), any());
+    }
+
+    @Test
+    @DisplayName("27. La reincorporación limpia la licencia del titular y finaliza al interino")
+    void reincorporacionLimpiaLicenciaYFinalizaInterino() {
+        LocalDate reactivacion = LocalDate.of(2026, 6, 1);
+        planta.setCurrentStatusID(PlantStatus.LICENCIA_TRANSITORIA);
+        planta.setLicenseDate(LocalDate.of(2026, 3, 1));
+        PlantOfPosition interino = PlantOfPosition.builder()
+                .id(60L)
+                .position(Position.builder().id(10L).build())
+                .agent(Agent.builder().id(2L).build())
+                .characterplantID(CharacterPlant.INTERINO)
+                .currentStatusID(PlantStatus.OCUPADO_TRANSITORIAMENTE)
+                .build();
+        when(plantSpiPort.findPlantPositionById(PLANTA_ID)).thenReturn(Optional.of(planta));
+        when(plantSpiPort.findPlantsByPositionAndStatus(10L, PlantStatus.OCUPADO_TRANSITORIAMENTE))
+                .thenReturn(List.of(interino));
+        org.mockito.Mockito.lenient().when(plantSpiPort.savePlantOfPosition(any()))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        PlantOfPosition comando = comando(PlantStatus.ACTIVO);
+        comando.setDateFrom(reactivacion);
+        PlantOfPosition actualizada = useCase.updatePlantOfPosition(PLANTA_ID, comando);
+
+        assertThat(actualizada.getCurrentStatusID()).isEqualTo(PlantStatus.ACTIVO);
+        assertThat(actualizada.getLicenseDate()).isNull();
+        assertThat(interino.getCurrentStatusID()).isEqualTo(PlantStatus.FINALIZADO);
+        assertThat(interino.getDateTo()).isEqualTo(reactivacion);
+        verify(plantSpiPort).savePlantOfPosition(interino);
     }
 }

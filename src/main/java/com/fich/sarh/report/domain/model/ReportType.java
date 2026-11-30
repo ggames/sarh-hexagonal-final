@@ -1,0 +1,15 @@
+package com.fich.sarh.report.domain.model;
+
+public enum ReportType {
+    OCUPACION_PLANTA,
+    DISTRIBUCION_OCUPACION,
+    VACANTES_CRITICAS,
+    MOVIMIENTOS,
+    CARGA_PUNTOS,
+    HISTORIAL_PLANTA,
+    RESOLUCIONES,
+    JERARQUIA_CARGOS,
+    INTEGRIDAD_DATOS,
+    ACCESOS,
+    COSTE_PUNTOS
+}

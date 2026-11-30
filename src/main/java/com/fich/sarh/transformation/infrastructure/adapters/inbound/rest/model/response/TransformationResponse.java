@@ -20,4 +20,10 @@ public class TransformationResponse {
     String resolutionNumber;
 
     String reason;
+
+    boolean hasPdf;
+
+    String pdfFileName;
+
+    String pdfContentType;
 }

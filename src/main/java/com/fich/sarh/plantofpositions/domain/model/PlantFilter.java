@@ -13,5 +13,6 @@ public class PlantFilter {
     String department;
     String teacher;
     String namePosition;
+    String status;
 
 }

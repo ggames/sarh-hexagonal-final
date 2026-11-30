@@ -16,6 +16,7 @@ public interface PlantPositionApiPort {
     PlantOfPosition addPlantOfPosition(PlantOfPositionCommand request);
     List<PlantProjectionDTO> search(PlantFilter filter);
     PlantOfPosition updatePlantOfPosition(Long id, PlantOfPosition request);
+    PlantOfPosition updatePlantOfPosition(Long id, PlantOfPositionCommand request);
     boolean existsByAgentId(Long agentId);
     boolean existsByPositionId(Long positionId);
     boolean existsBySubUnitId(Long subUnitId);

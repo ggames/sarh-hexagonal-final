@@ -1,6 +1,8 @@
 package com.fich.sarh.plantofpositions.infrastructure.adapters.outbound.persistence.repository;
 
 import com.fich.sarh.agent.infrastructure.adapters.outbound.persistence.entity.AgentEntity;
+import com.fich.sarh.common.PlantStatus;
+import com.fich.sarh.movement.infrastructure.adapters.outbound.persistence.entity.MovementEntity;
 import com.fich.sarh.organizationalsubunit.infrastructure.adapter.outbound.persistence.entity.OrganizationalSubUnitEntity;
 import com.fich.sarh.organizationalunit.infrastructure.adapters.outbound.persistence.entity.OrganizationalUnitEntity;
 import com.fich.sarh.plantofpositions.domain.model.PlantFilter;
@@ -10,12 +12,20 @@ import com.fich.sarh.point.infrastructure.adapter.output.persistence.entity.Poin
 import com.fich.sarh.position.infrastructure.adapters.output.persistence.entity.PositionEntity;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
-import jakarta.persistence.criteria.*;
+import jakarta.persistence.criteria.CriteriaBuilder;
+import jakarta.persistence.criteria.CriteriaQuery;
+import jakarta.persistence.criteria.Expression;
+import jakarta.persistence.criteria.Join;
+import jakarta.persistence.criteria.JoinType;
+import jakarta.persistence.criteria.Predicate;
+import jakarta.persistence.criteria.Root;
+import jakarta.persistence.criteria.Subquery;
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Repository;
 
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -39,28 +49,22 @@ public class PlantOfPositionCustomRepository {
         Join<PositionEntity, PointEntity> pointJoin = positionJoin.join("point", JoinType.LEFT);
         Join<PositionEntity, OrganizationalUnitEntity> unitJoin = positionJoin.join("organizationalUnit", JoinType.LEFT);
 
-        // Selección
-
-
         List<Predicate> predicates = new ArrayList<>();
 
         if (criteria != null) {
             if (!StringUtils.isBlank(criteria.getSubject())) {
-                logger.info("VALOR DE LA MATERIA " + criteria.getSubject());
                 predicates.add(cb.like(
                         cb.upper(subUnitJoin.get("nameSubUnit")),
                         "%" + criteria.getSubject().toUpperCase() + "%"
                 ));
             }
             if (!StringUtils.isBlank(criteria.getTeacher())) {
-                logger.info("VALOR DE APELLIDO " + criteria.getTeacher());
                 predicates.add(cb.like(
                         cb.upper(agentJoin.get("lastname")),
                         "%" + criteria.getTeacher().toUpperCase() + "%"
                 ));
             }
             if (!StringUtils.isBlank(criteria.getDepartment())) {
-                logger.info("VALOR DE LA DEPARTAMENTO " + criteria.getDepartment());
                 predicates.add(cb.like(
                         cb.upper(unitJoin.get("nameUnit")),
                         "%" + criteria.getDepartment().toUpperCase() + "%"
@@ -72,11 +76,26 @@ public class PlantOfPositionCustomRepository {
                         "%" + criteria.getNamePosition().toUpperCase() + "%"
                 ));
             }
+            if (!StringUtils.isBlank(criteria.getStatus())
+                    && !"TODOS".equalsIgnoreCase(criteria.getStatus().trim())
+                    && !"ALL".equalsIgnoreCase(criteria.getStatus().trim())) {
+                PlantStatus status = parseStatus(criteria.getStatus());
+                if (status == null) {
+                    predicates.add(cb.disjunction());
+                } else {
+                    predicates.add(cb.equal(root.get("currentStatusID"), status));
+                }
+            }
         }
 
         if (!predicates.isEmpty()) {
             cq.where(cb.and(predicates.toArray(new Predicate[0])));
         }
+
+        LastMovementExpressions lastPlantMovement =
+                lastMovementExpressions(cq, cb, "plant", root.get("id").as(Long.class));
+        LastMovementExpressions lastPositionMovement =
+                lastMovementExpressions(cq, cb, "position", positionJoin.get("id").as(Long.class));
 
         cq.select(cb.construct(
                 PlantProjectionDTO.class,
@@ -88,12 +107,61 @@ public class PlantOfPositionCustomRepository {
                 agentJoin.get("lastname"),
                 agentJoin.get("document"),
                 pointJoin.get("namePosition"),
-                positionJoin.get("pointsAvailable")
-
+                positionJoin.get("pointsAvailable"),
+                lastPlantMovement.date,
+                lastPlantMovement.reason,
+                lastPositionMovement.date,
+                lastPositionMovement.reason
         ));
 
-        jakarta.persistence.TypedQuery<PlantProjectionDTO> query = em.createQuery(cq);
-        query.setMaxResults(1000);
-        return query.getResultList();
+        return em.createQuery(cq).setMaxResults(1000).getResultList();
+    }
+
+    private PlantStatus parseStatus(String value) {
+        String normalized = value.trim().toUpperCase();
+        // La UI usa RENUNCIA como alias de FINALIZADO.
+        if ("RENUNCIA".equals(normalized)) {
+            return PlantStatus.FINALIZADO;
+        }
+        try {
+            return PlantStatus.valueOf(normalized);
+        } catch (IllegalArgumentException ignored) {
+            return null;
+        }
+    }
+
+    private LastMovementExpressions lastMovementExpressions(
+            CriteriaQuery<PlantProjectionDTO> cq,
+            CriteriaBuilder cb,
+            String ownerRelation,
+            Expression<Long> ownerId
+    ) {
+        Subquery<LocalDate> maxDateSubquery = cq.subquery(LocalDate.class);
+        Root<MovementEntity> maxDateRoot = maxDateSubquery.from(MovementEntity.class);
+        maxDateSubquery.select(cb.greatest(maxDateRoot.get("movementDate").as(LocalDate.class)));
+        maxDateSubquery.where(cb.equal(maxDateRoot.get(ownerRelation).get("id"), ownerId));
+
+        Subquery<Long> lastIdSubquery = cq.subquery(Long.class);
+        Root<MovementEntity> lastIdRoot = lastIdSubquery.from(MovementEntity.class);
+        lastIdSubquery.select(cb.max(lastIdRoot.get("id").as(Long.class)));
+        lastIdSubquery.where(
+                cb.equal(lastIdRoot.get(ownerRelation).get("id"), ownerId),
+                cb.equal(lastIdRoot.get("movementDate").as(LocalDate.class), maxDateSubquery)
+        );
+
+        Subquery<LocalDate> dateSubquery = cq.subquery(LocalDate.class);
+        Root<MovementEntity> dateRoot = dateSubquery.from(MovementEntity.class);
+        dateSubquery.select(dateRoot.get("movementDate").as(LocalDate.class));
+        dateSubquery.where(cb.equal(dateRoot.get("id"), lastIdSubquery));
+
+        Subquery<String> reasonSubquery = cq.subquery(String.class);
+        Root<MovementEntity> reasonRoot = reasonSubquery.from(MovementEntity.class);
+        reasonSubquery.select(reasonRoot.get("reasonForMovement").as(String.class));
+        reasonSubquery.where(cb.equal(reasonRoot.get("id"), lastIdSubquery));
+
+        return new LastMovementExpressions(dateSubquery, reasonSubquery);
+    }
+
+    private record LastMovementExpressions(Expression<LocalDate> date, Expression<String> reason) {
     }
 }

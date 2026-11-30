@@ -12,15 +12,21 @@ public class PlantPositionService {
 
     public void validateActivePlant(PlantOfPositionCommand command) {
 
-        boolean exists = plantSpiPort.existsByPositionAndAgent(
+        boolean exists = plantSpiPort.existsActiveDesignation(
+                command.getAgentId(),
                 command.getPositionId(),
-                command.getAgentId()
+                null
         );
 
         if (exists) {
             throw new BusinessRuleViolationException(
                     "Ya hay un agente activo en el cargo"
             );
+        }
+
+        boolean cargoOcupado = plantSpiPort.existsBlockingDesignation(command.getPositionId(), null);
+        if (cargoOcupado) {
+            throw new BusinessRuleViolationException("El cargo ya tiene una designación vigente");
         }
     }
 }

@@ -2,7 +2,10 @@ package com.fich.sarh.position.infrastructure.adapters.output.persistence.mapper
 
 import com.fich.sarh.position.domain.model.Position;
 import com.fich.sarh.position.infrastructure.adapters.output.persistence.entity.PositionEntity;
-import org.mapstruct.*;
+import org.mapstruct.Mapper;
+import org.mapstruct.Mapping;
+import org.mapstruct.ReportingPolicy;
+import org.mapstruct.factory.Mappers;
 import org.mapstruct.factory.Mappers;
 
 import java.util.List;
@@ -19,22 +22,6 @@ public interface PositionMapper {
     List<Position> toDtoList(List<PositionEntity> entityList);
 
     List<PositionEntity> toEntityList(List<Position> dtoList);
-
-    @AfterMapping
-    default void mapParent(Position source, @MappingTarget PositionEntity target){
-
-        if(source.getParents() == null){
-            return;
-        }
-
-        for(Position parent: source.getParents()){
-            PositionEntity parentEntity = PositionEntity.builder()
-                    .id(parent.getId())
-                    .build();
-            target.addParent(parentEntity);
-        }
-
-    }
 
 }
 

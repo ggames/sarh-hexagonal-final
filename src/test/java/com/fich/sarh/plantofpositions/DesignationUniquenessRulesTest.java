@@ -112,7 +112,7 @@ class DesignationUniquenessRulesTest {
     }
 
     private void dadoFlujoFeliz() {
-        when(plantSpiPort.existsByPositionAndAgent(CARGO_ID, AGENTE_ID)).thenReturn(false);
+        when(plantSpiPort.existsActiveDesignation(AGENTE_ID, CARGO_ID, null)).thenReturn(false);
         when(positionSpiPort.findPositionById(CARGO_ID))
                 .thenReturn(Optional.of(Position.builder().id(CARGO_ID).build()));
         when(agentSpiPort.findAgentById(AGENTE_ID))
@@ -129,7 +129,7 @@ class DesignationUniquenessRulesTest {
     @Test
     @DisplayName("28. Designar un agente que ya tiene una designación activa en el mismo cargo viola la regla de unicidad")
     void designacionActivaDuplicadaLanzaBusinessRuleViolation() {
-        when(plantSpiPort.existsByPositionAndAgent(CARGO_ID, AGENTE_ID)).thenReturn(true);
+        when(plantSpiPort.existsActiveDesignation(AGENTE_ID, CARGO_ID, null)).thenReturn(true);
 
         assertThatThrownBy(() -> useCase.addPlantOfPosition(comando()))
                 .isInstanceOf(BusinessRuleViolationException.class)
@@ -151,9 +151,73 @@ class DesignationUniquenessRulesTest {
     }
 
     @Test
+    @DisplayName("29b. Un cargo ya ocupado por otra designación vigente no admite nueva planta")
+    void cargoOcupadoPorOtraDesignacionLanzaBusinessRuleViolation() {
+        when(plantSpiPort.existsBlockingDesignation(CARGO_ID, null)).thenReturn(true);
+
+        assertThatThrownBy(() -> useCase.addPlantOfPosition(comando()))
+                .isInstanceOf(BusinessRuleViolationException.class)
+                .hasMessageContaining("El cargo ya tiene una designación vigente");
+        verify(plantSpiPort, never()).savePlantOfPosition(any());
+    }
+
+    @Test
+    @DisplayName("29c. Una licencia transitoria permite crear la planta de reemplazo en el mismo cargo")
+    void licenciaTransitoriaPermiteCrearPlantaDeReemplazo() {
+        PlantOfPositionCommand command = comando();
+        command.setCurrentStatusID(PlantStatus.LICENCIA_TRANSITORIA);
+        command.setLicenseDate(FECHA_ALTA.plusDays(10));
+        when(plantSpiPort.existsBlockingDesignation(CARGO_ID, null)).thenReturn(false);
+        when(positionSpiPort.findPositionById(CARGO_ID))
+                .thenReturn(Optional.of(Position.builder().id(CARGO_ID).build()));
+        when(agentSpiPort.findAgentById(AGENTE_ID))
+                .thenReturn(Optional.of(Agent.builder().id(AGENTE_ID).build()));
+        when(subunitSpiPort.findOrganizationalSubunitById(MATERIA_ID))
+                .thenReturn(Optional.of(OrganizationalSubUnit.builder().id(MATERIA_ID).build()));
+        when(plantSpiPort.savePlantOfPosition(any())).thenAnswer(invocation -> {
+            PlantOfPosition plant = invocation.getArgument(0);
+            plant.setId(51L);
+            return plant;
+        });
+
+        PlantOfPosition registrada = useCase.addPlantOfPosition(command);
+
+        assertThat(registrada.getLicenseDate()).isEqualTo(FECHA_ALTA.plusDays(10));
+        verify(plantSpiPort).savePlantOfPosition(registrada);
+    }
+
+    @Test
+    @DisplayName("29d. Una nueva planta en cargo con licencia se crea como interino ocupado transitoriamente")
+    void nuevaPlantaSobreLicenciaSeCreaComoInterino() {
+        dadoFlujoFeliz();
+        when(plantSpiPort.existsPlantByPositionAndStatus(
+                CARGO_ID, PlantStatus.LICENCIA_TRANSITORIA, null)).thenReturn(true);
+
+        PlantOfPosition registrada = useCase.addPlantOfPosition(comando());
+
+        assertThat(registrada.getCurrentStatusID()).isEqualTo(PlantStatus.OCUPADO_TRANSITORIAMENTE);
+        assertThat(registrada.getCharacterplantID()).isEqualTo(CharacterPlant.INTERINO);
+    }
+
+    @Test
+    @DisplayName("29e. Una nueva planta en cargo con suspensión se crea como interino ocupado transitoriamente")
+    void nuevaPlantaSobreSuspensionSeCreaComoInterino() {
+        dadoFlujoFeliz();
+        when(plantSpiPort.existsPlantByPositionAndStatus(
+                CARGO_ID, PlantStatus.LICENCIA_TRANSITORIA, null)).thenReturn(false);
+        when(plantSpiPort.existsPlantByPositionAndStatus(
+                CARGO_ID, PlantStatus.SUSPENDIDO, null)).thenReturn(true);
+
+        PlantOfPosition registrada = useCase.addPlantOfPosition(comando());
+
+        assertThat(registrada.getCurrentStatusID()).isEqualTo(PlantStatus.OCUPADO_TRANSITORIAMENTE);
+        assertThat(registrada.getCharacterplantID()).isEqualTo(CharacterPlant.INTERINO);
+    }
+
+    @Test
     @DisplayName("30. Designar un cargo inexistente lanza ResourceNotFoundException")
     void cargoInexistenteLanzaResourceNotFound() {
-        when(plantSpiPort.existsByPositionAndAgent(CARGO_ID, AGENTE_ID)).thenReturn(false);
+        when(plantSpiPort.existsActiveDesignation(AGENTE_ID, CARGO_ID, null)).thenReturn(false);
         when(positionSpiPort.findPositionById(CARGO_ID)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> useCase.addPlantOfPosition(comando()))
@@ -165,7 +229,7 @@ class DesignationUniquenessRulesTest {
     @Test
     @DisplayName("31. Designar a un agente inexistente lanza ResourceNotFoundException")
     void agenteInexistenteLanzaResourceNotFound() {
-        when(plantSpiPort.existsByPositionAndAgent(CARGO_ID, AGENTE_ID)).thenReturn(false);
+        when(plantSpiPort.existsActiveDesignation(AGENTE_ID, CARGO_ID, null)).thenReturn(false);
         when(positionSpiPort.findPositionById(CARGO_ID))
                 .thenReturn(Optional.of(Position.builder().id(CARGO_ID).build()));
         when(agentSpiPort.findAgentById(AGENTE_ID)).thenReturn(Optional.empty());
@@ -179,7 +243,7 @@ class DesignationUniquenessRulesTest {
     @Test
     @DisplayName("32. Designar una materia (subunidad) inexistente lanza ResourceNotFoundException")
     void materiaInexistenteLanzaResourceNotFound() {
-        when(plantSpiPort.existsByPositionAndAgent(CARGO_ID, AGENTE_ID)).thenReturn(false);
+        when(plantSpiPort.existsActiveDesignation(AGENTE_ID, CARGO_ID, null)).thenReturn(false);
         when(positionSpiPort.findPositionById(CARGO_ID))
                 .thenReturn(Optional.of(Position.builder().id(CARGO_ID).build()));
         when(agentSpiPort.findAgentById(AGENTE_ID))

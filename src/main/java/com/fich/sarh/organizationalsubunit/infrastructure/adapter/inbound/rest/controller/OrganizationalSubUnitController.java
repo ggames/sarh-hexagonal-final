@@ -35,7 +35,7 @@ public class OrganizationalSubUnitController {
 
 
 @GetMapping("{id}")
-@PreAuthorize("hasAnyRole('USER','ONLY_CONSULT')")
+@PreAuthorize("hasAnyRole('ADMIN','USER','ONLY_CONSULT')")
 public ResponseEntity<OrganizationalSubUnit> findOrganizationalSubUnitById(@PathVariable Long id) {
     Optional<OrganizationalSubUnit> organizationalSubunit = subunitApiPort.findOrganizationalSubunitById(id);
     if (!organizationalSubunit.isPresent()) {
@@ -44,7 +44,7 @@ public ResponseEntity<OrganizationalSubUnit> findOrganizationalSubUnitById(@Path
     return ResponseEntity.ok(organizationalSubunit.get());
 }
 
-    @PreAuthorize("hasAnyRole('USER','ONLY_CONSULT')")
+    @PreAuthorize("hasAnyRole('ADMIN','USER','ONLY_CONSULT')")
     @GetMapping("all")
     public List<OrganizationalSubUnit> findAll(){
 
@@ -69,7 +69,7 @@ public ResponseEntity<OrganizationalSubUnit> findOrganizationalSubUnitById(@Path
         return restMapper.toOrganizationalSubUnit(subunitApiPort.updateOrganizationSubunit(id,request));
     }
 
-    @PreAuthorize("hasAnyRole('USER','ONLY_CONSULT')")
+    @PreAuthorize("hasAnyRole('ADMIN','USER','ONLY_CONSULT')")
     @GetMapping("dto/all")
     public List<OrganizationalSubUnitDTO> findAllDto(){
 

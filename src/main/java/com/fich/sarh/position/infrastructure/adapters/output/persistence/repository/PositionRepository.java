@@ -34,14 +34,44 @@ public interface PositionRepository extends JpaRepository<PositionEntity, Long> 
             """)
     boolean existsByOriginPositionId(Long generatePosition);*/
 
-    @Query(""" 
-             SELECT p.id AS id, po.namePosition AS namePosition, 
+    @Query("""
+             SELECT p.id AS id, po.namePosition AS namePosition,
              o.nameUnit AS nameUnit,
              p.pointsAvailable AS pointsAvailable,
              po.amountPoint as amountPoint,
-             p.positionStatus AS positionStatus FROM PositionEntity p  LEFT JOIN
-             p.organizationalUnit o LEFT JOIN p.point po WHERE p.positionStatus IN (1 ,3) AND p.pointsAvailable > 0 
-            """)
+             p.positionStatus AS positionStatus FROM PositionEntity p
+             LEFT JOIN p.organizationalUnit o LEFT JOIN p.point po
+             WHERE p.active = true
+             AND p.pointsAvailable > 0
+              AND NOT EXISTS (
+                  SELECT 1 FROM PlantOfPositionEntity activePlant
+                  WHERE activePlant.position = p
+                  AND (activePlant.currentStatusID IS NULL
+                       OR activePlant.currentStatusID IN (com.fich.sarh.common.PlantStatus.ACTIVO,
+                                                          com.fich.sarh.common.PlantStatus.OCUPADO_TRANSITORIAMENTE))
+              )
+              AND (
+                  p.positionStatus IN (com.fich.sarh.common.StatusOfPositions.VACANTE_DEFINITIVA,
+                                       com.fich.sarh.common.StatusOfPositions.VACANTE_TRANSITORIA)
+                  OR EXISTS (
+                      SELECT 1 FROM PlantOfPositionEntity finishedOrdinaryPlant
+                      WHERE finishedOrdinaryPlant.position = p
+                      AND finishedOrdinaryPlant.currentStatusID = com.fich.sarh.common.PlantStatus.FINALIZADO
+                      AND finishedOrdinaryPlant.characterplantID = com.fich.sarh.common.CharacterPlant.ORDINARIO
+                  )
+               )
+               AND NOT EXISTS (
+                   SELECT 1 FROM PlantOfPositionEntity nonOrdinaryPlant
+                   WHERE nonOrdinaryPlant.position = p
+                   AND nonOrdinaryPlant.characterplantID IN (com.fich.sarh.common.CharacterPlant.INTERINO,
+                                                             com.fich.sarh.common.CharacterPlant.CONTRATADO)
+                   AND NOT EXISTS (
+                       SELECT 1 FROM PlantOfPositionEntity ordinaryPlant
+                       WHERE ordinaryPlant.position = p
+                       AND ordinaryPlant.characterplantID = com.fich.sarh.common.CharacterPlant.ORDINARIO
+                   )
+               )
+             """)
     List<PositionDto> findVacantPositions();
 
     @Query(""" 
@@ -66,14 +96,30 @@ public interface PositionRepository extends JpaRepository<PositionEntity, Long> 
 
     @Query("""
                SELECT p.id AS id, po.namePosition AS namePosition, o.nameUnit AS nameUnit,
-                p.pointsAvailable AS pointsAvailable, p.positionStatus AS positionStatus, 
+                p.pointsAvailable AS pointsAvailable, p.positionStatus AS positionStatus,
                 po.amountPoint AS amountPoint
                 FROM PositionEntity p
                 LEFT JOIN p.point po
                 LEFT JOIN p.organizationalUnit o
-                LEFT JOIN PlantOfPositionEntity pl ON pl.position = p
-                WHERE (pl IS NULL AND (p.pointsAvailable * po.amountPoint / 100) = po.amountPoint) OR (p.positionStatus = 2)
-            """)   // AND p.pointsAvailable = po.amountPoint
+                WHERE p.active = true
+                AND p.pointsAvailable > 0
+                AND NOT EXISTS (
+                    SELECT 1 FROM PlantOfPositionEntity activePlant
+                    WHERE activePlant.position = p
+                    AND (activePlant.currentStatusID IS NULL
+                         OR activePlant.currentStatusID IN (com.fich.sarh.common.PlantStatus.ACTIVO,
+                                                            com.fich.sarh.common.PlantStatus.OCUPADO_TRANSITORIAMENTE))
+                )
+                AND (
+                    EXISTS (
+                        SELECT 1 FROM PlantOfPositionEntity previousPlant
+                        WHERE previousPlant.position = p
+                        AND previousPlant.currentStatusID NOT IN (com.fich.sarh.common.PlantStatus.ACTIVO,
+                                                                   com.fich.sarh.common.PlantStatus.OCUPADO_TRANSITORIAMENTE)
+                    )
+                    OR (p.pointsAvailable * po.amountPoint / 100) = po.amountPoint
+                )
+            """)
     List<PositionDto> findFreePosition();
 
     List<PositionEntity> findAllByIdIn(List<Long> ids);

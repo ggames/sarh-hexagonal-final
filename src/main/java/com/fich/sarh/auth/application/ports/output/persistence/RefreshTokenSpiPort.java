@@ -12,4 +12,6 @@ public interface RefreshTokenSpiPort {
     RefreshToken save(RefreshToken refreshToken);
 
     void revokeFamily(String familyId, Instant revokedAt);
+
+    void revokeAllByUserId(Long userId, Instant revokedAt);
 }

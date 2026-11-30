@@ -23,4 +23,9 @@ public interface RefreshTokenRepository extends JpaRepository<RefreshTokenEntity
     @Query("update RefreshTokenEntity t set t.revokedAt = :revokedAt " +
             "where t.familyId = :familyId and t.revokedAt is null")
     void revokeFamily(@Param("familyId") String familyId, @Param("revokedAt") Instant revokedAt);
+
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("update RefreshTokenEntity t set t.revokedAt = :revokedAt " +
+            "where t.userId = :userId and t.revokedAt is null")
+    void revokeAllByUserId(@Param("userId") Long userId, @Param("revokedAt") Instant revokedAt);
 }

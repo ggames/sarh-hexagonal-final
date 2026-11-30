@@ -33,7 +33,7 @@ public class AgentController {
 
 
   //  @CrossOrigin(origins = "http://localhost:5173")
-    @PreAuthorize("hasAnyRole('USER','ONLY_CONSULT')")
+    @PreAuthorize("hasAnyRole('ADMIN','USER','ONLY_CONSULT')")
     @GetMapping("all")
     public PageResponse<AgentResponse> findAll(@RequestParam(defaultValue = "0") int page,
           @RequestParam(defaultValue = "5") int size){
@@ -43,19 +43,19 @@ public class AgentController {
     }
 
     @GetMapping("document/{document}")
-    @PreAuthorize("hasAnyRole('USER','ONLY_CONSULT')")
+    @PreAuthorize("hasAnyRole('ADMIN','USER','ONLY_CONSULT')")
     public AgentResponse findAgentByDocument(@PathVariable String document ){
         return  AgentRestMapper.INSTANCE.AgentToAgentResponse(agentApiPort.findByDocument(document));
     }
 
     @GetMapping("search/{query}")
-    @PreAuthorize("hasAnyRole('USER','ONLY_CONSULT')")
+    @PreAuthorize("hasAnyRole('ADMIN','USER','ONLY_CONSULT')")
     public List<AgentResponse> findAgentByLastnameOrFirstname(@PathVariable String query){
         return  AgentRestMapper.INSTANCE.AgentListToAgentResponseList(agentApiPort.findByLastname(query));
     }
 
     @GetMapping("{id}")
-    @PreAuthorize("hasAnyRole('USER','ONLY_CONSULT')")
+    @PreAuthorize("hasAnyRole('ADMIN','USER','ONLY_CONSULT')")
     public ResponseEntity<?> findByIdAgent(@PathVariable Long id) {
         return ResponseEntity.status(HttpStatus.OK).body(agentApiPort.findAgentById(id));
     }

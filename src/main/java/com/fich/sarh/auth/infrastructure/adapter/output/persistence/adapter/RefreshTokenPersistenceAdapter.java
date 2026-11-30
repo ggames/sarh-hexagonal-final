@@ -37,6 +37,12 @@ public class RefreshTokenPersistenceAdapter implements RefreshTokenSpiPort {
         repository.revokeFamily(familyId, revokedAt);
     }
 
+    @Override
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void revokeAllByUserId(Long userId, Instant revokedAt) {
+        repository.revokeAllByUserId(userId, revokedAt);
+    }
+
     private RefreshToken toDomain(RefreshTokenEntity entity) {
         return RefreshToken.builder()
                 .jti(entity.getJti())

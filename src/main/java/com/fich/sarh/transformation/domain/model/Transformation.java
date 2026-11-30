@@ -33,6 +33,16 @@ public class Transformation {
 
     Set<String> attachedDocumentation;
 
+    String pdfPath;
+
+    String pdfFileName;
+
+    String pdfContentType;
+
+    public boolean hasPdf() {
+        return pdfPath != null && !pdfPath.isBlank();
+    }
+
     @Override
     public String toString() {
         return "Transformation{" +

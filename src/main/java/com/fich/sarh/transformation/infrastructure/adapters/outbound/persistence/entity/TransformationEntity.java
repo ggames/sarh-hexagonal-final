@@ -26,4 +26,13 @@ public class TransformationEntity {
     String resolutionNumber;
 
     String reason;
+
+    @Column(name = "pdf_path")
+    String pdfPath;
+
+    @Column(name = "pdf_file_name")
+    String pdfFileName;
+
+    @Column(name = "pdf_content_type")
+    String pdfContentType;
 }

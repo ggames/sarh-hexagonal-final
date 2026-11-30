@@ -27,6 +27,10 @@ public class PlantOfPositionCommand {
 
     LocalDate dateTo;
 
+    LocalDate licenseDate;
+
+    LocalDate suspensionDate;
+
     String reasonForMovement;
 
 }

@@ -33,20 +33,20 @@ public class PositionController {
 
 
     @GetMapping("origin/{id_generatePosition}")
-    @PreAuthorize("hasAnyRole('USER','ONLY_CONSULT')")
+    @PreAuthorize("hasAnyRole('ADMIN','USER','ONLY_CONSULT')")
     public List<PositionDto> findOriginPosition(@PathVariable Long id_generatePosition) {
        return  positionApiPort.findOriginPositions(id_generatePosition);
       //   return retrieveService.getOriginPositions(id_generatePosition);
     }
 
     @GetMapping("available")
-    @PreAuthorize("hasAnyRole('USER','ONLY_CONSULT')")
+    @PreAuthorize("hasAnyRole('ADMIN','USER','ONLY_CONSULT')")
     public List<PositionDto> findAvailablePositions(){
         return  positionApiPort.findFreePositions(); // getFreePositions();
     }
 
     @GetMapping("allposition")
-    @PreAuthorize("hasAnyRole('USER','ONLY_CONSULT')")
+    @PreAuthorize("hasAnyRole('ADMIN','USER','ONLY_CONSULT')")
     public List<PositionResponse> findAll(
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "500") int size){
@@ -56,18 +56,18 @@ public class PositionController {
     }
 
     @GetMapping("vacant")
-    @PreAuthorize("hasAnyRole('USER','ONLY_CONSULT')")
+    @PreAuthorize("hasAnyRole('ADMIN','USER','ONLY_CONSULT')")
     public List<PositionDto> findVacantPositions() {
         return positionApiPort.findVacantPositions();
     }
     @GetMapping("all")
-    @PreAuthorize("hasAnyRole('USER','ONLY_CONSULT')")
+    @PreAuthorize("hasAnyRole('ADMIN','USER','ONLY_CONSULT')")
     public List<PositionDto> findAllPosition() {
         return positionApiPort.findAllPositions();
     }
 
     @GetMapping("{id}")
-    @PreAuthorize("hasAnyRole('USER','ONLY_CONSULT')")
+    @PreAuthorize("hasAnyRole('ADMIN','USER','ONLY_CONSULT')")
     public ResponseEntity<Position> getPositionById(@PathVariable Long id) {
         Optional<Position> positionFound = positionApiPort.findPositionById(id);
         if (!positionFound.isPresent()) {
