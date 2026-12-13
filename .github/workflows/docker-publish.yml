@@ -6,7 +6,7 @@ on:
 
 env:
   REGISTRY: ghcr.io
-  IMAGE_NAME: sarh-backend
+  IMAGE_NAME: ggames/sarh-backend
 
 jobs:
   build-and-push:
