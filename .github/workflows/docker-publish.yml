@@ -2,11 +2,11 @@ name: Build and Push Backend to GHCR
 
 on:
   push:
-    branches: [ "main" ] # Cambia a "master" si esa es tu rama principal
+    branches: [ "master" ] # Cambia a "master" si esa es tu rama principal
 
 env:
   REGISTRY: ghcr.io
-  IMAGE_NAME: ${{ github.repository }}
+  IMAGE_NAME: sarh-backend
 
 jobs:
   build-and-push:
