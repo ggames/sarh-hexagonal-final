@@ -41,3 +41,9 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+          # Reutiliza capas entre ejecuciones: la capa que descarga las
+          # dependencias de Maven solo se reconstruye si cambia el pom.xml.
+          # Sin esto cada push vuelve a bajar todo de Maven Central y falla
+          # por límites de tasa (429) de forma intermitente.
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
