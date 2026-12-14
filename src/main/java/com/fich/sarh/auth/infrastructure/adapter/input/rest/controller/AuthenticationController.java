@@ -34,7 +34,6 @@ import java.util.Map;
 public class AuthenticationController {
 
     private static final String REFRESH_TOKEN_COOKIE = "refreshToken";
-    private static final String COOKIE_PATH = "/auth";
 
     private final AuthApiPort authApiPort;
 
@@ -48,6 +47,15 @@ public class AuthenticationController {
 
     @Value("${auth.refresh.cookie.same-site:Lax}")
     private String sameSite = "Lax";
+
+    /**
+     * Path de la cookie refreshToken.
+     * Por defecto /auth (coincide con el mapeo del controlador). Detrás de un
+     * reverse proxy que publica la API bajo /api, configurar AUTH_REFRESH_COOKIE_PATH=/api/auth
+     * (o bien reescribir el Path en nginx con proxy_cookie_path).
+     */
+    @Value("${auth.refresh.cookie.path:/auth}")
+    private String cookiePath = "/auth";
 
     @PostMapping(value = "log-in")
     public ResponseEntity<AuthResponse> login(@RequestBody @Valid LoginRequest userRequest) {
@@ -85,7 +93,7 @@ public class AuthenticationController {
         ResponseCookie cookie = ResponseCookie.from(REFRESH_TOKEN_COOKIE, "")
                 .httpOnly(true)
                 .secure(secureCookie)
-                .path(COOKIE_PATH)
+                .path(cookiePath)
                 .sameSite(sameSite)
                 .maxAge(0)
                 .build();
@@ -135,7 +143,7 @@ public class AuthenticationController {
         return ResponseCookie.from(REFRESH_TOKEN_COOKIE, refreshToken)
                 .httpOnly(true)
                 .secure(secureCookie)
-                .path(COOKIE_PATH)
+                .path(cookiePath)
                 .sameSite(sameSite)
                 .maxAge(Duration.ofMillis(refreshTokenMillis))
                 .build();

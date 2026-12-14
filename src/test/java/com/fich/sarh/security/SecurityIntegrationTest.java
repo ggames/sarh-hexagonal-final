@@ -17,9 +17,15 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.authority.AuthorityUtils;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import jakarta.servlet.http.Cookie;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
@@ -72,6 +78,30 @@ class SecurityIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{}"))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void csrfTokenIsUsableWhenTheCookieIsKept() throws Exception {
+        MvcResult csrfResponse = mockMvc.perform(get("/auth/csrf"))
+                .andExpect(status().isNoContent())
+                .andExpect(header().exists("X-XSRF-TOKEN"))
+                .andExpect(header().string(HttpHeaders.SET_COOKIE, containsString("XSRF-TOKEN=")))
+                // En el perfil de test la cookie no es Secure (HTTP)
+                .andExpect(header().string(HttpHeaders.SET_COOKIE, not(containsString("Secure"))))
+                .andReturn();
+
+        Cookie xsrfCookie = csrfResponse.getResponse().getCookie("XSRF-TOKEN");
+        String csrfToken = csrfResponse.getResponse().getHeader("X-XSRF-TOKEN");
+
+        assertThat(xsrfCookie).isNotNull();
+        assertThat(csrfToken).isNotBlank();
+
+        // Con la cookie y el header presentes el CSRF pasa y el error es de
+        // negocio (401 por refresh token inválido), no un 403 de CSRF.
+        mockMvc.perform(post("/auth/refresh")
+                        .cookie(new Cookie("refreshToken", "invalid-refresh"), xsrfCookie)
+                        .header("X-XSRF-TOKEN", csrfToken))
+                .andExpect(status().isUnauthorized());
     }
 
     @Test

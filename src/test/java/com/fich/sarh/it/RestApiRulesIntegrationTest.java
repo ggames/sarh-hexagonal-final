@@ -23,6 +23,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
@@ -31,6 +32,7 @@ import java.util.Optional;
 import java.util.Set;
 
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -212,6 +214,30 @@ class RestApiRulesIntegrationTest {
                 .andExpect(jsonPath("$.refreshToken").doesNotExist());
 
         verify(authApiPort).refreshToken("refresh-jwt");
+    }
+
+    @Test
+    @DisplayName("55b. La cookie de refresh respeta secure y path configurables")
+    void refreshCookieRespetaConfiguracionParaHttp() throws Exception {
+        AuthApiPort authApiPort = mock(AuthApiPort.class);
+        when(authApiPort.refreshToken("refresh-jwt")).thenReturn(new AuthResponse(
+                null, "admin", "ACCESS_TOKEN_REFRESHED", "new-access-jwt", "refresh-jwt",
+                false, Set.of("ROLE_ADMIN"), true));
+
+        AuthenticationController controller = new AuthenticationController(
+                authApiPort, mock(UserResetPasswordApiPort.class));
+        ReflectionTestUtils.setField(controller, "secureCookie", false);
+        ReflectionTestUtils.setField(controller, "cookiePath", "/api/auth");
+
+        MockMvcBuilders.standaloneSetup(controller)
+                .setValidator(SpringValidatorSupport.validatorWithBeans())
+                .setControllerAdvice(new GlobalExceptionHandler())
+                .build()
+                .perform(post("/auth/refresh").cookie(new Cookie("refreshToken", "refresh-jwt")))
+                .andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.SET_COOKIE, containsString("HttpOnly")))
+                .andExpect(header().string(HttpHeaders.SET_COOKIE, containsString("Path=/api/auth")))
+                .andExpect(header().string(HttpHeaders.SET_COOKIE, not(containsString("Secure"))));
     }
 
     @Test
