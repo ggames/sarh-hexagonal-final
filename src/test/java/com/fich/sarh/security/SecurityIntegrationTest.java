@@ -81,6 +81,20 @@ class SecurityIntegrationTest {
     }
 
     @Test
+    void loginFromHttpsOriginBehindTlsProxyIsNotRejectedByCors() throws Exception {
+        // nginx termina TLS y reenvía X-Forwarded-Proto=https. Sin el filtro de
+        // forwarded headers, Spring ve http y rechaza el Origin https con 403
+        // "Invalid CORS request" por considerarlo cross-origin.
+        mockMvc.perform(post("/auth/log-in")
+                        .header("Origin", "https://77-216-150-207.sslip.io")
+                        .header("X-Forwarded-Proto", "https")
+                        .header("X-Forwarded-Host", "77-216-150-207.sslip.io")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"nobody\",\"password\":\"wrong\"}"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
     void csrfTokenIsUsableWhenTheCookieIsKept() throws Exception {
         MvcResult csrfResponse = mockMvc.perform(get("/auth/csrf"))
                 .andExpect(status().isNoContent())
@@ -101,6 +115,26 @@ class SecurityIntegrationTest {
         mockMvc.perform(post("/auth/refresh")
                         .cookie(new Cookie("refreshToken", "invalid-refresh"), xsrfCookie)
                         .header("X-XSRF-TOKEN", csrfToken))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void rawCsrfCookieValueIsAcceptedAsHeader() throws Exception {
+        // axios (navegador, misma origen) sobreescribe X-XSRF-TOKEN con el valor
+        // crudo de la cookie XSRF-TOKEN. Con el handler "plain" ese valor es
+        // válido y no devuelve un 403 espurio.
+        MvcResult csrfResponse = mockMvc.perform(get("/auth/csrf"))
+                .andExpect(status().isNoContent())
+                .andReturn();
+
+        Cookie xsrfCookie = csrfResponse.getResponse().getCookie("XSRF-TOKEN");
+        String csrfToken = csrfResponse.getResponse().getHeader("X-XSRF-TOKEN");
+        assertThat(xsrfCookie).isNotNull();
+        assertThat(csrfToken).isEqualTo(xsrfCookie.getValue());
+
+        mockMvc.perform(post("/auth/refresh")
+                        .cookie(new Cookie("refreshToken", "invalid-refresh"), xsrfCookie)
+                        .header("X-XSRF-TOKEN", xsrfCookie.getValue()))
                 .andExpect(status().isUnauthorized());
     }
 

@@ -1,6 +1,8 @@
 package com.fich.sarh.auth.infrastructure.adapter.configuration.security;
 
 import com.fich.sarh.auth.infrastructure.adapter.configuration.security.filter.JwtTokenValidator;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -20,7 +22,9 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
+import org.springframework.security.web.csrf.CsrfToken;
 import org.springframework.security.web.csrf.CsrfTokenRepository;
+import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
 import org.springframework.security.web.util.matcher.AntPathRequestMatcher;
 import org.springframework.security.web.util.matcher.OrRequestMatcher;
 import org.springframework.security.web.util.matcher.RequestMatcher;
@@ -29,6 +33,7 @@ import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 import java.util.List;
+import java.util.function.Supplier;
 
 @Configuration
 @EnableMethodSecurity(prePostEnabled = true)
@@ -89,6 +94,13 @@ public class SecurityConfig {
                 .cors(Customizer.withDefaults())
                 .csrf(csrf -> csrf
                         .csrfTokenRepository(csrfTokenRepository())
+                        // Handler "plain": /auth/csrf devuelve el token crudo, que es
+                        // el mismo valor de la cookie. Así funcionan tanto el header
+                        // X-XSRF-TOKEN del frontend como su fallback leyendo la cookie.
+                        // No se usa el handler XOR porque esta API no renderiza HTML
+                        // (no aplica la mitigación BREACH) y el frontend espera el
+                        // token crudo.
+                        .csrfTokenRequestHandler(new PlainCsrfTokenRequestHandler())
                         .requireCsrfProtectionMatcher(COOKIE_AUTHENTICATED_PATHS))
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> {
@@ -113,6 +125,20 @@ public class SecurityConfig {
     @Bean
     PasswordEncoder passwordEncoder() {
         return new BCryptPasswordEncoder();
+    }
+
+    /**
+     * Igual al handler "plain" por defecto, pero fuerza la resolución del token
+     * en cada respuesta. Así la cookie XSRF-TOKEN se escribe incluso en
+     * respuestas que no leen el atributo (por ejemplo el login), y el fallback
+     * del frontend que lee la cookie siempre tiene un valor válido.
+     */
+    private static final class PlainCsrfTokenRequestHandler extends CsrfTokenRequestAttributeHandler {
+        @Override
+        public void handle(HttpServletRequest request, HttpServletResponse response, Supplier<CsrfToken> csrfToken) {
+            super.handle(request, response, csrfToken);
+            csrfToken.get();
+        }
     }
 
 }
