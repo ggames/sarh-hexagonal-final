@@ -108,7 +108,11 @@ public class SecurityConfig {
                                     "/auth/log-in",
                                     "/auth/refresh",
                                     "/auth/csrf",
-                                    "/auth/logout"
+                                    "/auth/logout",
+                                    // Fotos de perfil: las sirve el resource handler de
+                                    // WebConfig y las consume un <img>, que no puede
+                                    // enviar el header Authorization. Son de solo lectura.
+                                    "/uploads/**"
                             ).permitAll()
                             .anyRequest().authenticated();
                 })

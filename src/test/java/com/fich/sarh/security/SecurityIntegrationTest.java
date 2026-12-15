@@ -139,6 +139,15 @@ class SecurityIntegrationTest {
     }
 
     @Test
+    void profilePicturesAreReadableWithoutAuthentication() throws Exception {
+        // El <img> del frontend no puede enviar el Bearer token, así que
+        // /uploads/** debe quedar fuera de la autenticación. Un archivo
+        // inexistente da 404 (recurso no encontrado), nunca 403 (seguridad).
+        mockMvc.perform(get("/uploads/profile-pictures/no-existe.png"))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
     void authenticatedRequestCanMapLazyRelationsWithoutOpenInView() throws Exception {
         new TransactionTemplate(transactionManager).execute(status -> {
             AgentEntity director = agentRepository.save(AgentEntity.builder()

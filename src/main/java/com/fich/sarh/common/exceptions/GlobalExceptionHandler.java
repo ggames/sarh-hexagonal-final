@@ -38,6 +38,16 @@ public class GlobalExceptionHandler {
         return new ResponseEntity<>(apiResponse, HttpStatus.NOT_FOUND);
     }
 
+    @ExceptionHandler(org.springframework.web.servlet.resource.NoResourceFoundException.class)
+    public ResponseEntity<ApiResponse> handleNoResourceFound(Exception ex, WebRequest webRequest) {
+        // Recursos estáticos inexistentes (por ejemplo una foto de perfil
+        // borrada) deben responder 404, no 500.
+        ApiResponse apiResponse = new ApiResponse(
+                "Recurso no encontrado.",
+                webRequest.getDescription(false));
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(apiResponse);
+    }
+
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<Map<String, String>> handleValidationException(MethodArgumentNotValidException ex){
         Map<String, String> errors = new HashMap<>();

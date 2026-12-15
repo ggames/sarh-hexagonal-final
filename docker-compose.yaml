@@ -10,6 +10,10 @@ services:
     environment:
       - SPRING_PROFILES_ACTIVE=prod
       - JAVA_OPTS=-Xms256m -Xmx512m
+    volumes:
+      # Las fotos de perfil se guardan en disco: sin volumen se pierden al
+      # recrear el contenedor y /user/{username}/photo empieza a dar 404.
+      - uploads_data:/app/uploads
     depends_on:
       db:
         condition: service_healthy
@@ -40,6 +44,7 @@ services:
 
 volumes:
   postgres_data:
+  uploads_data:
 
 networks:
   app-net:
